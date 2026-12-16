@@ -51,7 +51,7 @@ P.docs.report = function (e, secoes) {
   const cfg = e.cfg, rel = e.relatorio(), cap = e.capacidade(), cf = e.custosFixos();
   const sheets = [];
   const hdr = header(cfg, "Relatório de Precificação");
-  let b = `<h1 class="dh1">Relatório de Precificação</h1>${SM(`${P.empresaNome(cfg)}  ·  emitido em ${P.fmtDate(P.todayISO())}`)}`;
+  let b = `<h1 class="dh1">Relatório de Precificação</h1>${SM(`${P.empresaNome(cfg)}  ·  ${cfg.sim_mes ? "simulação de " + P.nomeMes(cfg.sim_mes) + "  ·  " : ""}emitido em ${P.fmtDate(P.todayISO())}`)}`;
   b += KPIs([["Faturamento previsto", dmoney(rel.faturamento)], ["Margem de contribuição", dpct(rel.mc_pct), PAL().c2d],
     ["Lucro operacional", dmoney(rel.lucro), rel.lucro >= 0 ? "#15803D" : "#B91C1C"], ["Ponto de equilíbrio", dmoney(rel.pe)]]);
   b += Call(rel.analise, rel.nivel);

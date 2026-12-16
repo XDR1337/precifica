@@ -143,9 +143,28 @@ class Database {
     try { localStorage.setItem(this.key, JSON.stringify(this.state)); }
     catch (e) { this.persistent = false; if (P.ui && P.ui.toast) P.ui.toast("Sem espaço para salvar neste aparelho. Faça um backup agora.", "danger", 6000); }
   }
+  // ---- simulacao por mes: com config "sim_mes" definido, a previsao de servicos/revenda vem de "sim_mes_AAAA-MM" ({uid: quantidade})
+  // shortcut: um mapa por mes; editar o MESMO mes em dois aparelhos sem sincronizar = vence o ultimo. Separar por item se incomodar.
+  mes() { return this.state.config.sim_mes || P.todayISO().slice(0, 7); }
+  _mapa(table) { return this.state.config.sim_mes && (table === "servicos" || table === "revenda") ? P.json(this.state.config["sim_mes_" + this.state.config.sim_mes], {}) : null; }
+  _previsao(uids, q) {
+    const key = "sim_mes_" + this.state.config.sim_mes, m = P.json(this.state.config[key], {});
+    for (const uid of uids) m[uid] = q;
+    this.setMany({ [key]: JSON.stringify(m) });
+  }
+  selecionarMes(mes) {
+    if (!this.state.config.sim_mes) {                 // primeira troca: as quantidades ja digitadas passam a ser do mes atual
+      const m = {};
+      for (const t of ["servicos", "revenda"]) for (const r of this.state.t[t]) if (fnum(r.previsao)) m[r.uid] = fnum(r.previsao);
+      this.setMany({ sim_mes: this.mes(), ["sim_mes_" + this.mes()]: JSON.stringify(m) });
+    }
+    this.setMany({ sim_mes: mes });
+  }
+  copiarMes(de) { this.selecionarMes(this.mes()); this.setMany({ ["sim_mes_" + this.mes()]: this.state.config["sim_mes_" + de] || "{}" }); }
   // ---- CRUD
   all(table, where) {
-    let rows = this.state.t[table].map((r) => ({ ...r }));
+    const mapa = this._mapa(table);
+    let rows = this.state.t[table].map((r) => (mapa ? { ...r, previsao: fnum(mapa[r.uid]) } : { ...r }));
     if (where) rows = rows.filter(where);
     const ord = ORDER[table];
     if (ord) {
@@ -169,14 +188,16 @@ class Database {
     return rows;
   }
   get(table, id) {
-    const r = this.state.t[table].find((x) => x.id === id);
-    return r ? { ...r } : null;
+    const r = this.state.t[table].find((x) => x.id === id), mapa = this._mapa(table);
+    return r ? (mapa ? { ...r, previsao: fnum(mapa[r.uid]) } : { ...r }) : null;
   }
   save(table, row) {
     const cols = COLS[table];
     const rows = this.state.t[table];
     const data = {};
     for (const k of Object.keys(cols)) if (k in row) data[k] = row[k];
+    const prev = this._mapa(table) && "previsao" in data ? fnum(data.previsao) : null;
+    if (prev !== null) delete data.previsao;
     let id = row.id;
     const stamp = { _u: Date.now() };
     if (id) {
@@ -188,6 +209,7 @@ class Database {
       rows.push({ id, uid: P.newUid(), ...cols, ...data, ...stamp });
     }
     this.state.seq[table] = Math.max(this.state.seq[table], id);
+    if (prev !== null) this._previsao([rows.find((x) => x.id === id).uid], prev);
     this._touch();
     return id;
   }
@@ -200,13 +222,20 @@ class Database {
     this.state.t[table] = this.state.t[table].filter((r) => r.id !== id);
     this._touch();
   }
-  updateAll(table, patch) { const u = Date.now(); for (const r of this.state.t[table]) Object.assign(r, patch, { _u: u }); this._touch(); }
+  updateAll(table, patch) {
+    if (this._mapa(table) && "previsao" in patch) { const { previsao, ...resto } = patch; this._previsao(this.state.t[table].map((r) => r.uid), fnum(previsao)); patch = resto; if (!Object.keys(patch).length) return; }
+    const u = Date.now(); for (const r of this.state.t[table]) Object.assign(r, patch, { _u: u }); this._touch(); }
   clearTable(table, where) {
     this.state.t[table].filter(where).forEach((r) => this._bury(r.uid));
     this.state.t[table] = this.state.t[table].filter((r) => !where(r));
     this._touch();
   }
-  _setUid(table, id, uid) { const r = this.state.t[table].find((x) => x.id === id); if (r) { r.uid = uid; r._u = 0; } return id; }
+  _setUid(table, id, uid) {
+    const r = this.state.t[table].find((x) => x.id === id), mapa = r && this._mapa(table);
+    if (mapa && r.uid in mapa) { mapa[uid] = mapa[r.uid]; delete mapa[r.uid]; this.setMany({ ["sim_mes_" + this.state.config.sim_mes]: JSON.stringify(mapa) }); }   // o mes aponta para o uid
+    if (r) { r.uid = uid; r._u = 0; }
+    return id;
+  }
   // ---- config
   config() { return { ...this.state.config }; }
   cfg(key, def = null) { const v = this.state.config[key]; return v === undefined ? def : v; }

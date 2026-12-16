@@ -112,11 +112,23 @@ P.definePage("Análise de preço", {
 });
 
 // ====================================================================== SIMULACAO
+const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+P.nomeMes = (m) => `${MESES[Number(m.slice(5, 7)) - 1]}/${m.slice(0, 4)}`;
+/** "AAAA-MM" deslocado de n meses. */
+P.somaMes = (m, n) => { const t = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
+
 P.definePage("Simulação", {
   subtitle: "Informe quantas vezes por mês você vende cada serviço/produto. A previsão define o rateio dos custos fixos, o lucro do mês e as horas vendidas da equipe. Toque na linha para alterar.",
   actions: () => [btn("Zerar previsões", () => P.pages["Simulação"].zerar(), "danger-ghost")],
   render(pg) {
     const e = pg.eng, t = e.totais();
+    const mes = pg.db.mes(), hoje = P.todayISO().slice(0, 7);
+    const meses = new Set([mes, ...Object.keys(pg.db.config()).filter((c) => /^sim_mes_\d{4}-\d{2}$/.test(c)).map((c) => c.slice(8))]);
+    for (let n = -12; n <= 12; n++) meses.add(P.somaMes(hoje, n));
+    const sel = h("select", { class: "in", "aria-label": "Mês da simulação" }, [...meses].sort().map((m) => h("option", { value: m, text: P.nomeMes(m) })));
+    sel.value = mes; sel.style.width = "auto";      // .rel-ctl .in e estreito demais para o nome do mes
+    sel.addEventListener("change", () => { pg.db.selecionarMes(sel.value); P.app.changed("Simulando " + P.nomeMes(sel.value)); });
+    const seletor = card(h("div", { class: "rel-ctl" }, h("b", { text: "Mês da simulação:" }), sel, btn("Copiar do mês anterior", () => this.copiar(), "secondary")));
     const k = kpis([{ title: "Faturamento", value: money(t.faturamento), sub: `${num(t.quantidade, 0)} vendas no mês`, accent: NAVY }, { title: "Margem de contribuição", value: money(t.mc), sub: pct(t.mc_pct), accent: PRIMARY },
       { title: "Custos fixos rateados", value: money(t.rateio), sub: `${pct(e.rateioPct())} do faturamento`, accent: STEEL }, { title: "Lucro do mês", value: money(t.lucro), sub: pct(t.lucro_pct), color: t.lucro >= 0 ? GREEN : RED, accent: GREEN },
       { title: "Markup médio", value: num(t.markup, 2), sub: "faturamento ÷ custo variável", accent: PRIMARY }]);
@@ -125,7 +137,7 @@ P.definePage("Simulação", {
       _tag: !it.previsao ? "muted" : it.lucro < 0 ? "neg" : null }));
     if (rows.length) rows.push({ id: null, tipo_txt: "", nome: "TOTAL", previsao: t.quantidade, preco: "", faturamento: t.faturamento, cv_total: t.cv, ded_total: t.deducoes, mc_total: t.mc, rateio_cf: t.rateio,
       lucro: t.lucro, lucro_pct: t.lucro_pct, markup: t.markup, mix_pct: t.faturamento ? 1 : 0, _tag: "total", _fixed: true });
-    return [k, card(table([{ key: "tipo_txt", label: "Tipo", hm: true }, { key: "nome", label: "Item", pri: true }, { key: "previsao", label: "Qtd/mês", align: "r", fmt: N0 },
+    return [seletor, k, card(table([{ key: "tipo_txt", label: "Tipo", hm: true }, { key: "nome", label: "Item", pri: true }, { key: "previsao", label: "Qtd/mês", align: "r", fmt: N0 },
       { key: "preco", label: "Preço", align: "r", fmt: (v) => (v === "" ? "" : M(v)), hm: true }, { key: "faturamento", label: "Faturamento", align: "r", fmt: M }, { key: "cv_total", label: "Custo variável", align: "r", fmt: M, hm: true },
       { key: "ded_total", label: "Deduções", align: "r", fmt: M, hm: true }, { key: "mc_total", label: "Margem contrib.", align: "r", fmt: M, hm: true }, { key: "rateio_cf", label: "Rateio CF", align: "r", fmt: M, hm: true },
       { key: "lucro", label: "Lucro", align: "r", fmt: M }, { key: "lucro_pct", label: "Lucro %", align: "r", fmt: PC, hm: true }, { key: "markup", label: "Markup", align: "r", fmt: N2, hm: true },
@@ -135,8 +147,14 @@ P.definePage("Simulação", {
     const v = await P.ask("Previsão de vendas", [{ key: "previsao", label: `Quantas vezes “${r.nome}” é vendido por mês?`, kind: "num", min: 0, required: true }], r);
     if (v) { pg.db.save(r.tipo === "servico" ? "servicos" : "revenda", { id: r.id, previsao: Math.max(0, v.previsao) }); P.app.changed("Previsão atualizada"); }
   },
+  async copiar() {
+    const db = P.app.db, de = P.somaMes(db.mes(), -1);
+    if (!db.cfg("sim_mes_" + de)) return P.ui.toast(`${P.nomeMes(de)} não tem quantidades para copiar.`);
+    if (P.app.engine.totais().quantidade > 0 && !(await P.confirm("Copiar do mês anterior", `Substituir as quantidades de ${P.nomeMes(db.mes())} pelas de ${P.nomeMes(de)}?`, "Substituir", true))) return;
+    db.copiarMes(de); P.app.changed("Quantidades copiadas");
+  },
   async zerar() {
-    if (await P.confirm("Zerar previsões", "Zerar a previsão de vendas de todos os itens?", "Zerar", true)) {
+    if (await P.confirm("Zerar previsões", `Zerar a previsão de vendas de todos os itens em ${P.nomeMes(P.app.db.mes())}?`, "Zerar", true)) {
       P.app.db.updateAll("servicos", { previsao: 0 }); P.app.db.updateAll("revenda", { previsao: 0 }); P.app.changed("Previsões zeradas");
     }
   },
@@ -168,7 +186,7 @@ P.definePage("Relatórios gerenciais", {
       { label: "Custos fixos", value: rel.cf, color: STEEL }, { label: "Lucro", value: Math.max(0, rel.lucro), color: "#16A34A" }], fat) }));
     const capc = card(cardTitle("Capacidade produtiva"), h("p", { class: "msg", text: `${num(cap.alocadas, 1)} h vendidas de ${num(cap.efetivas_equipe, 1)} h efetivas (${pct(cap.vendidas_pct)}) · ociosidade ${pct(cap.ociosidade_pct)}` }),
       progress(cap.vendidas_pct, cap.vendidas_pct > 1), callout(cap.status, cap.nivel));
-    return [ctl, k, callout(rel.analise, rel.nivel), h("div", { class: "cols23r" }, dre, comp), capc];
+    return [ctl, h("p", { class: "msg", text: `Mês simulado: ${P.nomeMes(pg.db.mes())} (troque na tela Simulação).` }), k, callout(rel.analise, rel.nivel), h("div", { class: "cols23r" }, dre, comp), capc];
   },
 });
 
