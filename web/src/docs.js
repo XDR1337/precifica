@@ -214,6 +214,20 @@ P.docs.donut = function (a, sug) {
 P.docs.prices = (e) => { const d = P.docs.report(e, ["precos"]); d.title = "Tabela de preços"; return d; };
 
 // ------------------------------------------------------------------ proposta tecnica e comercial
+const MARCADOR = /^((?:<[bius]>)*)\s*(?:•\s*|-\s+)/;
+/** Texto de um paragrafo; linhas iniciadas por "•" ou "- " viram topicos com a seta (igual aos do escopo). */
+P.docs.textoHtml = function (t, cls) {
+  const out = [];
+  let solto = [];
+  const fecha = () => { if (solto.length) out.push(`<p class="${cls}">${solto.join("<br>")}</p>`); solto = []; };
+  for (const ln of P.rich(t).split("<br>")) {
+    if (!MARCADOR.test(ln)) { solto.push(ln); continue; }
+    fecha();
+    out.push(`<p class="pe pt"><span class="arr"></span><span>${ln.replace(MARCADOR, "$1")}</span></p>`);
+  }
+  fecha();
+  return out.join("");
+};
 P.docs.proposal = function (cfg, prop, itens) {
   const ctx = P.proposalContext(cfg, prop, itens);
   const tot = P.proposalTotals(prop, itens, cfg);
@@ -228,30 +242,30 @@ P.docs.proposal = function (cfg, prop, itens) {
     const tit = sub(t).trim();
     if (!ps.length) return "";
     return `${o.nova ? '<div class="pgbreak"></div>' : ""}<h4 class="psec"${o.espaco ? ` style="margin-top:${18 + o.espaco}pt"` : ""}>${desc(tit)}</h4>` +
-      ps.map((p, i) => `<p class="pb${i === ps.length - 1 ? " last" : ""}">${P.rich(p)}</p>`).join("");
+      ps.map((p, i) => P.docs.textoHtml(p, `pb${i === ps.length - 1 ? " last" : ""}`)).join("");
   };
   // capa (so na primeira pagina): titulo grande e quadro com os dados da proposta
   const meta = [["Proposta", "Nº " + numero], ["Data", dt], ["Validade", ctx.validade ? ctx.validade + " dias" : ""], ["A/C", ac]].filter((x) => x[1]);
   let b = `<div class="pcover"><div class="pkicker">PROPOSTA TÉCNICA E COMERCIAL</div>${ctx.titulo ? `<h1 class="ptitle">${desc(ctx.titulo)}</h1>` : ""}` +
     `<div class="pmeta">${meta.map(([k, v]) => `<div><span>${k}</span><b>${desc(v)}</b></div>`).join("")}</div></div>`;
   const objeto = P.paras(sub(prop.objeto));
-  if (objeto.length) b += `<h4 class="psec obj">OBJETIVO</h4>` + objeto.map((p, i) => `<p class="po${i === objeto.length - 1 ? " last" : ""}">${P.rich(p)}</p>`).join("");
+  if (objeto.length) b += `<h4 class="psec obj">OBJETIVO</h4>` + objeto.map((p, i) => P.docs.textoHtml(p, `po${i === objeto.length - 1 ? " last" : ""}`)).join("");
   // escopo
   const escopo = P.json(prop.escopo_json, []);
   const intro = sub(prop.escopo_intro).trim();
   if (escopo.length || intro) {
     b += `<h4 class="psec esc">ESCOPO DOS SERVIÇOS</h4>`;
-    if (intro) b += `<p class="pe">${P.rich(intro)}</p>`;
+    if (intro) b += P.docs.textoHtml(intro, "pe");
     for (const blk of escopo) {
       const tit = (blk.titulo || "").trim(), txt = sub(blk.texto).trim();
       if (!(tit || txt)) continue;
       if (tit) b += `<p class="pe pet">${desc(sub(tit))}</p>`;
-      if (txt) b += `<p class="pe">${P.rich(txt)}</p>`;
+      if (txt) b += P.docs.textoHtml(txt, "pe");
       for (const tp of String(blk.topicos || "").split("\n").map((x) => x.trim()).filter(Boolean))
-        b += `<p class="pe pt"><span class="arr"></span><span>${P.rich(sub(tp))}</span></p>`;
+        b += `<p class="pe pt"><span class="arr"></span><span>${P.rich(sub(tp)).replace(MARCADOR, "$1")}</span></p>`;
     }
     const nota = sub(prop.escopo_nota).trim();
-    if (nota) b += `<p class="pn">${P.rich(nota)}</p>`;
+    if (nota) b += `<div class="pn">${P.docs.textoHtml(nota, "pl")}</div>`;
   }
   // secoes antes do investimento
   const pre = P.json(prop.secoes_pre_json, []);
