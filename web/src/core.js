@@ -74,16 +74,21 @@ const COLS = {
     secoes_pre_json: "", secoes_pos_json: "", parcelas_json: "", fecho: "", assinatura1: "", assinatura2: "", assinatura1_img: "", assinatura2_img: "", assinatura1_esc: 100, assinatura2_esc: 100, invest_nova_pagina: 1,
   },
   proposta_itens: { proposta_id: 0, ordem: 0, descricao: "", quantidade: 1, unidade: "", valor_unit: 0, origem: "" },
+  listas: { numero: "", data: null, cliente_nome: "", aos_cuidados: "", endereco: "", responsavel: "", titulo: "", obs: "", itens_json: "" },   // lista de materiais
+  estoque: { codigo: "", nome: "", categoria: "", unidade: "Unidade", minimo: 0, preco_venda: 0 },
+  estoque_mov: { item_id: 0, tipo: "entrada", data: null, qtd: 0, valor_unit: 0, pessoa: "", documento: "" },
 };
 const ORDER = {
   insumos: "descricao", equipe: "nome", servicos: "nome", revenda: "nome", clientes: "nome",
   propostas: "-numero", proposta_itens: "ordem,id", custos_fixos: "id", imobilizado: "id", ficha_mod: "id", ficha_insumo: "id",
+  listas: "-data,-id", estoque: "nome", estoque_mov: "-data,-id",
 };
 const CASCADES = {
   servicos: [["ficha_mod", "servico_id"], ["ficha_insumo", "servico_id"]],
   equipe: [["ficha_mod", "equipe_id"]],
   insumos: [["ficha_insumo", "insumo_id"]],
   propostas: [["proposta_itens", "proposta_id"]],
+  estoque: [["estoque_mov", "item_id"]],
 };
 P.storeKey = (slug) => "precifica.web.v1" + (slug ? "." + slug : "");   // um banco local por empresa
 P.newUid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -330,8 +335,8 @@ class Database {
   mergeRemote(rem) {
     const L = this.state;
     const LOCAL_ONLY = ["onboarding_ok", "tutorial_nao_mostrar"];
-    const ORDER_T = ["clientes", "insumos", "equipe", "servicos", "custos_fixos", "imobilizado", "propostas", "revenda", "ficha_mod", "ficha_insumo", "proposta_itens"];
-    const FK = { ficha_mod: { servico_id: "servicos", equipe_id: "equipe" }, ficha_insumo: { servico_id: "servicos", insumo_id: "insumos" }, proposta_itens: { proposta_id: "propostas" }, propostas: { cliente_id: "clientes" } };
+    const ORDER_T = ["clientes", "insumos", "equipe", "servicos", "custos_fixos", "imobilizado", "propostas", "revenda", "ficha_mod", "ficha_insumo", "proposta_itens", "listas", "estoque", "estoque_mov"];
+    const FK = { ficha_mod: { servico_id: "servicos", equipe_id: "equipe" }, ficha_insumo: { servico_id: "servicos", insumo_id: "insumos" }, proposta_itens: { proposta_id: "propostas" }, propostas: { cliente_id: "clientes" }, estoque_mov: { item_id: "estoque" } };
     const before = JSON.stringify([L.t, L.config, L.del]);
     // exclusoes: vale a mais recente de cada lado
     for (const [uid, ts] of Object.entries(rem.del || {})) L.del[uid] = Math.max(L.del[uid] || 0, ts);
@@ -391,6 +396,8 @@ class Database {
     L.t.ficha_mod = L.t.ficha_mod.filter((r) => sv.has(r.servico_id) && eq.has(r.equipe_id));
     L.t.ficha_insumo = L.t.ficha_insumo.filter((r) => sv.has(r.servico_id) && ins.has(r.insumo_id));
     L.t.proposta_itens = L.t.proposta_itens.filter((r) => pr.has(r.proposta_id));
+    const es = ids("estoque");
+    L.t.estoque_mov = L.t.estoque_mov.filter((r) => es.has(r.item_id));
     // configuracoes: vale a mais recente de cada chave
     for (const [k, v] of Object.entries(rem.config || {})) {
       if (LOCAL_ONLY.includes(k)) continue;
@@ -690,6 +697,16 @@ P.proposalTotals = function (prop, itens, cfg) {
   const total = subtotal - desconto;
   const pix = fnum(cfg.proposta_pix_desconto_pct, 5);
   return { subtotal, desconto, total, pix_pct: pix, total_pix: total * (1 - pix / 100) };
+};
+/** Saldo de um produto do estoque: custo medio = media ponderada das entradas. */
+P.estoqueResumo = function (item, movs) {
+  let entradas = 0, saidas = 0, gasto = 0;
+  for (const m of movs) {
+    if (m.item_id !== item.id) continue;
+    if (m.tipo === "entrada") { entradas += fnum(m.qtd); gasto += fnum(m.qtd) * fnum(m.valor_unit); } else saidas += fnum(m.qtd);
+  }
+  const saldo = Math.round((entradas - saidas) * 1e4) / 1e4, custo_medio = entradas ? gasto / entradas : 0;
+  return { entradas, saidas, saldo, custo_medio, valor: Math.max(0, saldo) * custo_medio, status: saldo <= 0 ? "sem" : saldo <= fnum(item.minimo) ? "repor" : "ok" };
 };
 P.dividirParcelas = function (total, entrada, n, intervalo = 30, detalheEntrada = "") {
   total = P.round2(fnum(total));

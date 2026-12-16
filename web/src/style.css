@@ -302,6 +302,7 @@ select.in{padding-right:8px}
 .pinv{width:100%;border-collapse:collapse;margin:2pt 0 0}
 .pinv th{background:var(--c1,#1B2A3D);color:#fff;font-size:8pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left;padding:6pt 10pt}
 .pinv th.n,.pinv td.n{width:34pt;text-align:center;padding-left:0;padding-right:0;color:#6B7280}.pinv th.v,.pinv td.v{width:96pt;text-align:right;white-space:nowrap}
+.plist th.u,.plist td.u{width:52pt;text-align:center}.plist th.q,.plist td.q{width:38pt;text-align:center;font-weight:700}.plist td{padding-top:5pt;padding-bottom:5pt}
 .pinv td{padding:8pt 10pt;vertical-align:top;border-bottom:.75pt solid #E5E7EB}.pinv tbody tr:nth-child(even) td{background:var(--c1s,#F8F9FB)}.pinv td.v{font-weight:700;color:#111827}.pinv tr{break-inside:avoid}.pinv td.d{overflow-wrap:anywhere}.pqt{color:#6B7280}
 .ptotbox{margin:12pt 0 0 auto;width:58%;break-inside:avoid}
 .ptotbox .trow{display:flex;justify-content:space-between;align-items:baseline;gap:14pt;padding:4pt 11pt;font-size:10pt;color:#374151}

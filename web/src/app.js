@@ -6,13 +6,14 @@ const NAV = [
   ["VISÃO GERAL", [["Painel", "◆"]]],
   ["CADASTROS", [["Serviços e fichas", "▤"], ["Insumos e preços", "▦"], ["Equipe", "◉"], ["Custos fixos", "▣"], ["Capacidade produtiva", "◔"], ["Revenda", "▢"]]],
   ["PRECIFICAÇÃO", [["Tabela de preços", "☰"], ["Análise de preço", "◐"], ["Simulação", "▲"], ["Relatórios gerenciais", "▥"], ["Concorrentes", "◈"]]],
-  ["COMERCIAL", [["Propostas", "✎"], ["Clientes", "☺"]]],
+  ["COMERCIAL", [["Propostas", "✎"], ["Listas de materiais", "☷"], ["Clientes", "☺"]]],
+  ["ESTOQUE", [["Estoque", "▨"]]],
   ["SISTEMA", [["Exportar PDF", "⇩"], ["Configurações", "⚙"]]],
 ];
 const TITLES = {
   "Painel": "Painel", "Serviços e fichas": "Serviços e fichas técnicas", "Insumos e preços": "Insumos e preços de referência", "Equipe": "Equipe e pró-labore", "Custos fixos": "Custos fixos e depreciação",
   "Capacidade produtiva": "Capacidade produtiva", "Revenda": "Produtos de revenda", "Tabela de preços": "Tabela de preços", "Análise de preço": "Análise de preço", "Simulação": "Simulação de vendas",
-  "Relatórios gerenciais": "Relatórios gerenciais", "Concorrentes": "Análise de concorrentes", "Propostas": "Propostas comerciais", "Clientes": "Clientes", "Exportar PDF": "Exportar PDF", "Configurações": "Configurações", "Administração": "Administração do sistema",
+  "Relatórios gerenciais": "Relatórios gerenciais", "Concorrentes": "Análise de concorrentes", "Propostas": "Propostas comerciais", "Listas de materiais": "Listas de materiais", "Estoque": "Controle de estoque", "Clientes": "Clientes", "Exportar PDF": "Exportar PDF", "Configurações": "Configurações", "Administração": "Administração do sistema",
 };
 const ALIASES = { "Serviços": "Serviços e fichas", "Simulação de vendas": "Simulação", "Insumos": "Insumos e preços" };
 const TABBAR = [["Painel", "◆", "Painel"], ["Serviços e fichas", "▤", "Serviços"], ["Simulação", "▲", "Simulação"], ["Propostas", "✎", "Propostas"]];

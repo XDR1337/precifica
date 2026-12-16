@@ -213,6 +213,34 @@ P.docs.donut = function (a, sug) {
 // ------------------------------------------------------------------ tabela de precos
 P.docs.prices = (e) => { const d = P.docs.report(e, ["precos"]); d.title = "Tabela de preços"; return d; };
 
+// ------------------------------------------------------------------ lista de materiais
+P.docs.materials = function (cfg, l) {
+  const dt = P.fmtDate(l.data);
+  const head = `<div class="ph">${logoSrc(cfg) ? `<img src="${logoSrc(cfg)}" alt="">` : `<div class="pname">${desc(P.empresaNome(cfg))}</div>`}<div class="pk"><b>DOCUMENTO Nº ${desc(l.numero)}</b><span>Data: ${dt}</span></div></div><div class="rule2"></div>`;
+  const meta = [["Cliente", l.cliente_nome], ["A/C", l.aos_cuidados], ["Endereço", l.endereco], ["Responsável", l.responsavel]].filter((x) => x[1]);
+  let b = `<div class="pcover"><div class="pkicker">LISTA DE MATERIAIS</div>${l.titulo ? `<h1 class="ptitle">${desc(l.titulo)}</h1>` : ""}<div class="pmeta">${meta.map(([k, v]) => `<div><span>${k}</span><b>${desc(v)}</b></div>`).join("")}</div></div>`;
+  b += `<table class="pinv plist"><thead><tr><th class="n">Item</th><th>Descrição do material</th><th class="u">Un.</th><th class="q">Qtd</th></tr></thead><tbody>`;
+  P.json(l.itens_json, []).forEach((it, i) => {
+    const q = dfnum(it.quantidade);
+    b += `<tr><td class="n">${i + 1}</td><td class="d">${desc(it.descricao).replace(/\n/g, "<br>")}</td><td class="u">${desc(it.unidade)}</td><td class="q">${desc(dnum(q, Math.abs(q - Math.round(q)) < 1e-9 ? 0 : 2))}</td></tr>`;
+  });
+  b += "</tbody></table>";
+  if ((l.obs || "").trim()) b += `<h4 class="psec">OBSERVAÇÕES</h4>` + P.paras(l.obs).map((p) => P.docs.textoHtml(p, "pb")).join("");
+  const css = `@page{size:A4;margin:14mm 17mm 18mm 17mm;@bottom-center{content:"Página " counter(page) " de " counter(pages);font:8.5pt Calibri,Carlito,Arial,sans-serif;color:#6B7280}}`;
+  return { html: `<div class="paper prop"><table class="sheet"><thead><tr><td>${head}</td></tr></thead><tbody><tr><td>${b}</td></tr></tbody></table></div>`, css,
+    title: `Lista de materiais ${l.numero} - ${l.cliente_nome}` };
+};
+
+// ------------------------------------------------------------------ posicao do estoque
+P.docs.stock = function (cfg, lst) {
+  const n = (v) => dnum(v, Math.abs(v - Math.round(v)) < 1e-9 ? 0 : 2);
+  const rows = lst.map((p) => [p.nome, p.unidade, n(p.entradas), n(p.saidas), n(p.saldo), n(p.minimo), dmoney(p.custo_medio), dmoney(p.valor), { sem: "Sem estoque", repor: "Repor", ok: "OK" }[p.status]]);
+  rows.push(["TOTAL", "", "", "", "", "", "", dmoney(lst.reduce((a, p) => a + p.valor, 0)), ""]);
+  const b = `<h1 class="dh1">Posição do estoque</h1>${SM(`${P.empresaNome(cfg)}  ·  emitido em ${P.fmtDate(P.todayISO())}`)}` +
+    T(["Produto", "Un.", "Entradas", "Saídas", "Saldo", "Mínimo", "Custo médio", "Valor", "Situação"], rows, ["l", "l", "r", "r", "r", "r", "r", "r", "l"], { total: true, fs: 76, w: [27, 8, 8, 8, 8, 8, 11, 12, 10] });
+  return { html: sheet(header(cfg, "Controle de estoque"), b), css: pageCss(), title: "Estoque" };
+};
+
 // ------------------------------------------------------------------ proposta tecnica e comercial
 const MARCADOR = /^((?:<[bius]>)*)\s*(?:•\s*|-\s+)/;
 /** Texto de um paragrafo; linhas iniciadas por "•" ou "- " viram topicos com a seta (igual aos do escopo). */
