@@ -116,6 +116,9 @@ const PRODUTO = [
   { key: "unidade", label: "Unidade", kind: "list", listKey: "unidades" }, { key: "minimo", label: "Estoque mínimo", kind: "num", min: 0 },
   { key: "preco_venda", label: "Preço de venda (R$)", kind: "money", min: 0 },
 ];
+const PAGAMENTOS = ["PIX", "Dinheiro", "Cartão de débito", "Cartão de crédito", "Boleto", "Transferência"];
+const usados = (db, campo) => db.all("estoque_mov").map((x) => x[campo]).filter(Boolean);
+
 const STATUS = { sem: ["Sem estoque", "neg"], repor: ["Repor", "warn"], ok: ["OK", null] };
 
 const resumos = (db) => {
@@ -130,6 +133,8 @@ async function movimentar(tipo, itemId, mov) {
     { key: "qtd", label: `Quantidade (${p.unidade})`, kind: "num", min: 0, required: true }, { key: "valor_unit", label: entrada ? "Custo unitário (R$)" : "Valor unitário (R$)", kind: "money", min: 0 },
     { key: "data", label: "Data (dd/mm/aaaa)", required: true }, { key: "documento", label: "Nota / documento" },
     { key: "pessoa", label: entrada ? "Fornecedor" : "Cliente / destino", span: 2 }];
+  if (!entrada) campos.push({ key: "forma_pagamento", label: "Forma de pagamento", kind: "combo", options: [...new Set([...PAGAMENTOS, ...usados(db, "forma_pagamento")])] },
+    { key: "vendedor", label: "Vendedor", kind: "combo", options: [...new Set([...db.all("equipe").map((e) => e.nome), ...usados(db, "vendedor")])] });
   const extra = mov ? [{ text: "Excluir", kind: "danger-ghost", fn: async () => { if (await P.confirm("Excluir lançamento", "O saldo do produto é recalculado. Excluir?", "Excluir", true)) { db.remove("estoque_mov", mov.id); P.app.changed("Lançamento excluído"); } } }] : [];
   const ini = mov ? { ...mov, data: P.fmtDate(mov.data) } : { data: P.fmtDate(P.todayISO()), valor_unit: entrada ? p.custo_medio : p.preco_venda };
   const v = await P.ask(`${entrada ? "Entrada" : "Saída"} – ${p.nome}`, campos, ini, { extra, ok: "Lançar", sub: `Saldo atual: ${qtd(p.saldo)} ${p.unidade}` });
@@ -153,6 +158,26 @@ async function editarProduto(r) {
   P.app.changed("Produto salvo");
 }
 
+/** Ultimos 6 meses de compras e vendas; vendas por produto, pagamento e vendedor. Saidas sem valor (uso) nao entram nas roscas. */
+function graficos(movs, lst) {
+  const hoje = P.todayISO().slice(0, 7), meses = [-5, -4, -3, -2, -1, 0].map((n) => P.somaMes(hoje, n));
+  const rotulos = meses.map((m) => `${P.nomeMes(m).slice(0, 3)}/${m.slice(2, 4)}`);
+  const porMes = (tipo) => meses.map((m) => movs.filter((x) => x.tipo === tipo && String(x.data).startsWith(m)).reduce((a, x) => a + x.qtd * x.valor_unit, 0));
+  const barras = (titulo, tipo, cor) => card(P.cardTitle(titulo, "Últimos 6 meses"), h("div", { html: P.chart.bars(rotulos, porMes(tipo), meses.map(() => cor)) }));
+  const vendas = movs.filter((x) => x.tipo === "saida" && x.qtd * x.valor_unit > 0);
+  const rosca = (titulo, nome) => {
+    const tot = {};
+    for (const x of vendas) { const k = nome(x) || "Não informado"; tot[k] = (tot[k] || 0) + x.qtd * x.valor_unit; }
+    const ord = Object.entries(tot).sort((a, b) => b[1] - a[1]);
+    if (ord.length > 6) ord.splice(5, ord.length, ["Outros", ord.slice(5).reduce((a, x) => a + x[1], 0)]);
+    const cores = [P.colors.PRIMARY, P.colors.NAVY, P.colors.GREEN, P.colors.STEEL, P.colors.RED, "#94A3B8"];
+    return card(P.cardTitle(titulo, "Valor vendido, todo o período"), h("div", { html: P.chart.donut(ord.map(([label, value], i) => ({ label, value, color: cores[i] }))) }));
+  };
+  const nomes = new Map(lst.map((p) => [p.id, p.nome]));
+  return [barras("Vendas por mês", "saida", P.colors.PRIMARY), barras("Compras por mês", "entrada", P.colors.NAVY),
+    rosca("Produtos mais vendidos", (x) => nomes.get(x.item_id)), rosca("Formas de pagamento", (x) => x.forma_pagamento), rosca("Vendas por vendedor", (x) => x.vendedor)];
+}
+
 P.definePage("Estoque", {
   subtitle: "Entradas, saídas e saldo dos materiais. O custo médio vem das entradas. Toque em um produto para lançar.",
   state: { q: "", aba: "Produtos", mes: "" },
@@ -164,7 +189,7 @@ P.definePage("Estoque", {
     const k = kpis([{ title: "Valor em estoque", value: money(lst.reduce((a, x) => a + x.valor, 0)), sub: `${lst.length} produto(s), pelo custo médio` },
       { title: "Para repor", value: String(lst.filter((x) => x.status !== "ok").length), sub: "sem estoque ou no mínimo" },
       { title: "Entradas no mês", value: money(soma("entrada")) }, { title: "Saídas no mês", value: money(soma("saida")) }]);
-    const tabs = seg(["Produtos", "Lançamentos"], st.aba, (v) => { st.aba = v; pg.rerender(); });
+    const tabs = seg(["Produtos", "Lançamentos", "Gráficos"], st.aba, (v) => { st.aba = v; pg.rerender(); });
     let corpo;
     if (st.aba === "Produtos") {
       corpo = P.crud(pg, { state: st, empty: "Nenhum produto. Toque em “+ Novo produto”.", searchText: "Pesquisar produto…", searchKeys: ["nome", "codigo", "categoria"],
@@ -174,6 +199,8 @@ P.definePage("Estoque", {
           { key: "saldo", label: "Saldo", align: "r", fmt: (v, r) => `${qtd(v)} ${r.unidade}` }, { key: "custo_medio", label: "Custo médio", align: "r", fmt: M }, { key: "status_txt", label: "Situação" }],
         edit: (r) => P.menu(r.nome, [{ text: "⬇ Entrada (compra)", fn: () => movimentar("entrada", r.id) }, { text: "⬆ Saída (venda ou uso)", fn: () => movimentar("saida", r.id) },
           { text: "Editar cadastro", fn: () => editarProduto(pg.db.get("estoque", r.id)) }], `Saldo: ${qtd(r.saldo)} ${r.unidade}`) });
+    } else if (st.aba === "Gráficos") {
+      corpo = graficos(movs, lst);
     } else {
       const nomes = new Map(lst.map((p) => [p.id, p.nome]));
       const meses = [...new Set(movs.map((x) => String(x.data).slice(0, 7)))].sort().reverse();
@@ -182,7 +209,7 @@ P.definePage("Estoque", {
       sel.style.width = "auto";
       sel.addEventListener("change", () => { st.mes = sel.value; pg.rerender(); });
       corpo = [h("div", { class: "bar" }, sel), card(table([{ key: "produto", label: "Produto", pri: true }, { key: "data_txt", label: "Data" }, { key: "tipo_txt", label: "Tipo" }, { key: "qtd", label: "Qtd", align: "r", fmt: qtd },
-        { key: "total", label: "Total", align: "r", fmt: M }, { key: "pessoa", label: "Fornecedor / cliente" }, { key: "documento", label: "Documento", hm: true }],
+        { key: "total", label: "Total", align: "r", fmt: M }, { key: "pessoa", label: "Fornecedor / cliente" }, { key: "forma_pagamento", label: "Pagamento" }, { key: "vendedor", label: "Vendedor" }, { key: "documento", label: "Documento", hm: true }],
         movs.filter((x) => !st.mes || x.data.startsWith(st.mes)).map((x) => ({ ...x, produto: nomes.get(x.item_id) || "?", data_txt: P.fmtDate(x.data), tipo_txt: x.tipo === "entrada" ? "Entrada" : "Saída", total: x.qtd * x.valor_unit })),
         { onOpen: (r) => movimentar(r.tipo, r.item_id, pg.db.get("estoque_mov", r.id)), empty: "Nenhum lançamento." }))];
     }

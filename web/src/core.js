@@ -76,7 +76,7 @@ const COLS = {
   proposta_itens: { proposta_id: 0, ordem: 0, descricao: "", quantidade: 1, unidade: "", valor_unit: 0, origem: "" },
   listas: { numero: "", data: null, cliente_nome: "", aos_cuidados: "", endereco: "", responsavel: "", titulo: "", obs: "", itens_json: "" },   // lista de materiais
   estoque: { codigo: "", nome: "", categoria: "", unidade: "Unidade", minimo: 0, preco_venda: 0 },
-  estoque_mov: { item_id: 0, tipo: "entrada", data: null, qtd: 0, valor_unit: 0, pessoa: "", documento: "" },
+  estoque_mov: { item_id: 0, tipo: "entrada", data: null, qtd: 0, valor_unit: 0, pessoa: "", documento: "", forma_pagamento: "", vendedor: "" },
 };
 const ORDER = {
   insumos: "descricao", equipe: "nome", servicos: "nome", revenda: "nome", clientes: "nome",
