@@ -24,6 +24,17 @@ function proximoNumero(db, iso) {
   return base + String(Math.max(0, ...n) + 1).padStart(3, "0") + "_MAT";
 }
 
+/** Cadastro de clientes + clientes das propostas que nao foram salvos nele (um por nome). */
+function clientesConhecidos(db) {
+  const por = new Map(), junta = (nome, contato, rua, bairro, cidade) => {
+    const k = String(nome || "").trim().toLowerCase();
+    if (k && !por.has(k)) por.set(k, { nome: nome.trim(), contato: contato || "", local: [rua, bairro, cidade].filter(Boolean).join(" - ") });
+  };
+  for (const c of db.all("clientes")) junta(c.nome, c.contato, c.endereco, c.bairro, c.cidade);
+  for (const p of db.all("propostas")) junta(p.cliente_nome, p.aos_cuidados, p.cliente_endereco, p.cliente_bairro, p.cliente_cidade);
+  return [...por.values()].sort((a, b) => a.nome.localeCompare(b.nome));
+}
+
 function editarLista(lista) {
   const db = P.app.db;
   const l = lista || { data: P.todayISO(), numero: proximoNumero(db, P.todayISO()) };
@@ -60,12 +71,12 @@ function editarLista(lista) {
     if (v) { itens.push(v); draw(); }
   };
   const doCliente = async () => {
-    const r = await P.pick("Escolher cliente", [{ key: "nome", label: "Cliente", pri: true }, { key: "telefone", label: "Telefone" }], db.all("clientes"));
+    const r = await P.pick("Escolher cliente", [{ key: "nome", label: "Cliente", pri: true }, { key: "contato", label: "A/C" }, { key: "local", label: "Endereço" }], clientesConhecidos(db),
+      { sub: "Clientes cadastrados e os que já aparecem nas propostas." });
     if (!r) return;
-    els.cliente_nome.value = r.nome;
-    els.endereco.value = [r.endereco, r.bairro, r.cidade].filter(Boolean).join(" - ");
-    if (!els.aos_cuidados.value.trim()) els.aos_cuidados.value = r.contato || "";
+    els.cliente_nome.value = r.nome; els.endereco.value = r.local; els.aos_cuidados.value = r.contato;
   };
+  grid.prepend(h("div", { class: "span2" }, btn("☺ Puxar cliente do cadastro", doCliente, "secondary")));
   let m;
   const salvar = (pdf) => {
     let v;
@@ -85,7 +96,7 @@ function editarLista(lista) {
   };
   draw();
   m = P.modal({ title: lista ? "Lista de materiais" : "Nova lista de materiais", cls: "wide", dismiss: false,
-    body: [grid, h("div", { class: "bar" }, btn("Cliente do cadastro", doCliente, "ghost"), h("span", { class: "grow" }), btn("+ Do cadastro", doCatalogo, "secondary"), btn("+ Material", novoItem)), box, err],
+    body: [grid, h("div", { class: "bar" }, h("span", { class: "grow" }), btn("+ Do cadastro", doCatalogo, "secondary"), btn("+ Material", novoItem)), box, err],
     footer: [h("span", { class: "grow" }), btn("Salvar", () => salvar(false), "secondary"), btn("Salvar e gerar PDF", () => salvar(true))] });
 }
 
